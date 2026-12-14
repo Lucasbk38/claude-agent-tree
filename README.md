@@ -10,6 +10,10 @@ The same tree also drives the subagent panel of [claude-statusline](https://gith
 
 ![subagent panel under the status line](docs/subagent-panel.png)
 
+## Subagent rows
+
+The mod redraws each subagent row in the agent list from `~/.claude/statusline/theme.json` (the claude-statusline theme): name and description on the left, model, effort and token count as a right-aligned block. It replaces the deprecated `subagentStatusLine` setting, which can be removed. Without that file the rows stay as Claude Code draws them.
+
 ## Features
 
 - Shows every live agent, plus finished parents that still have running children.

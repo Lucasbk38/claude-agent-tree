@@ -2,11 +2,15 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import type { Row } from '../types'
+import { rowBody } from './row'
+import type { Theme } from './row'
 
 const rows = atom({ plugin: 'agent-tree', key: 'rows' } as const, [] as Row[])
 
 // where the subagent status line reads parent links from
 const PARENTS_PATH = '.claude/statusline/agent-parents.json'
+// shared with the main status line: colours and icons of the subagent rows
+const THEME_PATH = '.claude/statusline/theme.json'
 const LIVE = new Set(['pending', 'running', 'waiting', 'idle'])
 const ICON: Record<string, string> = { pending: '○', running: '●', waiting: '◐', idle: '◌' }
 
@@ -41,6 +45,9 @@ const layout = (all: Row[]): Line[] => {
 }
 
 export const register: Register = on => {
+  // Read once, on the first row; null (file missing or unreadable) leaves the engine's rows as they are.
+  let theme: Promise<Theme | null> | undefined
+
   on('session.start', async ($, e, next) => {
     let last = ''
     let lastParents = ''
@@ -109,5 +116,21 @@ export const register: Register = on => {
         ))}
       </Box>
     )
+  })
+
+  // Redraws each subagent row from the theme; the engine draws pointer, connectors and bullet around it.
+  on('ui.render', { component: 'AgentRow' }, async ($, e, next) => {
+    theme ??= (async () => {
+      try {
+        const path = `${(await $.env.get('HOME')) ?? ''}/${THEME_PATH}`
+
+        return (await $.fs.exists(path)) ? (JSON.parse(await $.fs.read(path)) as Theme) : null
+      } catch {
+        return null
+      }
+    })()
+    const t = await theme
+
+    return t ? next({ ...e, props: { ...e.props, body: rowBody(e.props, t, e.props.columns ?? 100) } }) : next(e)
   })
 }
