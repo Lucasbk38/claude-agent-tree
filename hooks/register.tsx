@@ -2,8 +2,8 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import type { Row } from '../types'
-import { rowBody } from './row'
-import type { Theme } from './row'
+import { depthOf, descendantLines, duration, rowBody, viewedPath } from './row'
+import type { Theme, TreeAgent } from './row'
 
 const rows = atom({ plugin: 'agent-tree', key: 'rows' } as const, [] as Row[])
 
@@ -47,20 +47,38 @@ const layout = (all: Row[]): Line[] => {
 export const register: Register = on => {
   // Read once, on the first row; null (file missing or unreadable) leaves the engine's rows as they are.
   let theme: Promise<Theme | null> | undefined
+  // The agent whose transcript is in view (absent: the main conversation), as the AbovePrompt site last saw it.
+  let viewed: string | undefined
+  // When each agent was first seen ended (AgentInfo has its start only): its time stops there.
+  const ended = new Map<string, number>()
+  const elapsed = (a: { id: string; startTime: number }, now: number) => (ended.get(a.id) ?? now) - a.startTime
 
   on('session.start', async ($, e, next) => {
     let last = ''
     let lastParents = ''
+    let lastRows = ''
     const parentsFile = `${(await $.env.get('HOME')) ?? ''}/${PARENTS_PATH}`
 
     $.clock.every(1000, async () => {
       const list = await $.agent.list()
+      const now = await $.clock.now()
+      for (const a of list) {
+        if (!LIVE.has(a.status) && !ended.has(a.id)) ended.set(a.id, now)
+      }
       // Bridge for the subagent status line, which gets no parent ids of its own.
       const parents = JSON.stringify(Object.fromEntries(list.filter(a => a.parentId).map(a => [a.id, a.parentId])))
 
       if (parents !== lastParents) {
         lastParents = parents
         await $.fs.write(parentsFile, parents)
+      }
+
+      // A parent's row draws its folded descendants: ask the rows again when one of them changes.
+      const rowsKey = JSON.stringify(list.filter(a => a.hasRow).map(a => [a.id, a.parentId, a.status, a.name, a.label, a.model, a.effort, Math.floor(a.tokenCount / 100), duration(elapsed(a, now))]))
+
+      if (rowsKey !== lastRows) {
+        lastRows = rowsKey
+        $.ui.invalidate('ui.render')
       }
 
       const live = new Set(list.filter(a => LIVE.has(a.status)).map(a => a.id))
@@ -96,6 +114,11 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (e.props.view.agentId !== viewed) {
+      viewed = e.props.view.agentId
+      $.ui.invalidate('ui.render')
+    }
+
     const all = await read($, rows)
 
     if (e.props.hasSurvey || all.length === 0) {
@@ -119,6 +142,8 @@ export const register: Register = on => {
   })
 
   // Redraws each subagent row from the theme; the engine draws pointer, connectors and bullet around it.
+  // The engine draws a nested row only under the agent in view and its ancestors: any other row
+  // draws its live descendants itself, as extra lines of its body.
   on('ui.render', { component: 'AgentRow' }, async ($, e, next) => {
     theme ??= (async () => {
       try {
@@ -131,6 +156,18 @@ export const register: Register = on => {
     })()
     const t = await theme
 
-    return t ? next({ ...e, props: { ...e.props, body: rowBody(e.props, t, e.props.columns ?? 100) } }) : next(e)
+    if (!t) {
+      return next(e)
+    }
+
+    const now = await $.clock.now()
+    const all: TreeAgent[] = (await $.agent.list()).filter(a => a.hasRow).map(a => ({ ...a, elapsedMs: elapsed(a, now) }))
+    const width = (e.props.columns ?? 100) - 2 * depthOf(e.props.id, all)
+    const folded = viewedPath(viewed, all).has(e.props.id)
+      ? []
+      : descendantLines(e.props.id, all, t, width, a => LIVE.has(a.status))
+    const body = [rowBody({ ...e.props, elapsedMs: elapsed(e.props, now) }, t, width), ...folded].join('\n')
+
+    return next({ ...e, props: { ...e.props, body } })
   })
 }

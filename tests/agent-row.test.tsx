@@ -38,8 +38,11 @@ const row = (over: Partial<AgentProps> = {}) => ({
 
 // The engine stands beneath the mod: its row shows the body the mod handed down, the escape drawn as ␛
 // (a plain Text may not hold one).
-const engine = (on: any, theme?: typeof THEME) => {
+const engine = (on: any, theme?: typeof THEME, agents: unknown[] = []) => {
   on('env.get', () => ({ value: '/home/test' }))
+  on('agent.list', () => ({ value: agents }))
+  // 3 min 5 s after the rows' startTime of 0
+  on('clock.now', () => ({ value: 185_000 }))
   on('fs.exists', () => ({ value: theme !== undefined }))
   on('fs.read', () => ({ value: JSON.stringify(theme) }))
   on('ui.render', ($: any, e: any) => {
@@ -54,8 +57,8 @@ test('the body is built from the agent and the theme', async ($, on) => {
   engine(on, THEME)
   const ui = await $.ui.mount(row())
   const text = plain((await ui.find({ type: 'Text' }))?.text)
-  expect(text).toBe('scout              Scan the repo' + ' '.repeat(80 - 18 - 1 - 33 - 13) + '  O Opus 4.5    H high      12.3k')
-  expect(text.length).toBe(80)
+  expect(text).toBe('scout              Scan the repo' + ' '.repeat(80 - 18 - 1 - 43 - 13) + '  O Opus 4.5    H high      12.3k  󰔟 3m05s ')
+  expect([...text].length).toBe(80)
   // styled: bold name, theme colour 170 on the model
   expect((await ui.find({ type: 'Text' }))?.text).toContain('␛[38;5;170mO Opus 4.5')
   await ui.unmount()
@@ -65,10 +68,10 @@ test('a long description is cut and an unknown model uses the other style', asyn
   engine(on, THEME)
   const ui = await $.ui.mount(row({ label: 'x'.repeat(100), model: 'gpt-x', effort: undefined, tokenCount: 7 }))
   const text = plain((await ui.find({ type: 'Text' }))?.text)
-  expect(text).toContain('x'.repeat(27) + '…')
+  expect(text).toContain('x'.repeat(17) + '…')
   expect(text).toContain('? gpt-x')
   expect(text).toContain('d default')
-  expect(text.endsWith('     7')).toBe(true)
+  expect(text.endsWith('     7  󰔟 3m05s ')).toBe(true)
   await ui.unmount()
 })
 
@@ -76,5 +79,17 @@ test('without a theme the engine row is left alone', async ($, on) => {
   engine(on)
   const ui = await $.ui.mount(row())
   expect((await ui.find({ type: 'Text' }))?.text).toBe('engine')
+  await ui.unmount()
+})
+
+test('a live child the engine folds away is drawn under its parent, at the parent row width', async ($, on) => {
+  const parent = row().props
+  const child = { ...parent, id: 'a2', parentId: 'a1', name: 'helper', label: 'Read files', tokenCount: 500 }
+  engine(on, THEME, [parent, child])
+  const ui = await $.ui.mount(row())
+  const lines = plain((await ui.find({ type: 'Text' }))?.text).split('\n')
+  expect(lines.length).toBe(2)
+  expect(lines[1]?.startsWith('└ ◯ helper')).toBe(true)
+  expect([...(lines[1] ?? '')].length).toBe(80)
   await ui.unmount()
 })
