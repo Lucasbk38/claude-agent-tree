@@ -57,7 +57,7 @@ test('the body is built from the agent and the theme', async ($, on) => {
   engine(on, THEME)
   const ui = await $.ui.mount(row())
   const text = plain((await ui.find({ type: 'Text' }))?.text)
-  expect(text).toBe('scout              Scan the repo' + ' '.repeat(80 - 18 - 1 - 43 - 13) + '  O Opus 4.5    H high      12.3k  󰔟 3m05s ')
+  expect(text).toBe('scout  Explore' + ' '.repeat(80 - 43 - 14) + '  O Opus 4.5    H high      12.3k  󰔟 3m05s ')
   expect([...text].length).toBe(80)
   // styled: bold name, theme colour 170 on the model
   expect((await ui.find({ type: 'Text' }))?.text).toContain('␛[38;5;170mO Opus 4.5')
@@ -66,9 +66,9 @@ test('the body is built from the agent and the theme', async ($, on) => {
 
 test('a long description is cut and an unknown model uses the other style', async ($, on) => {
   engine(on, THEME)
-  const ui = await $.ui.mount(row({ label: 'x'.repeat(100), model: 'gpt-x', effort: undefined, tokenCount: 7 }))
+  const ui = await $.ui.mount(row({ name: 'x'.repeat(100), model: 'gpt-x', effort: undefined, tokenCount: 7 }))
   const text = plain((await ui.find({ type: 'Text' }))?.text)
-  expect(text).toContain('x'.repeat(17) + '…')
+  expect(text).toContain('x'.repeat(36) + '…')
   expect(text).toContain('? gpt-x')
   expect(text).toContain('d default')
   expect(text.endsWith('     7  󰔟 3m05s ')).toBe(true)
@@ -91,5 +91,15 @@ test('a live child the engine folds away is drawn under its parent, at the paren
   expect(lines.length).toBe(2)
   expect(lines[1]?.startsWith('└ ◯ helper')).toBe(true)
   expect([...(lines[1] ?? '')].length).toBe(80)
+  await ui.unmount()
+})
+
+test('an unnamed agent shows its task, not its progress or its cut type', async ($, on) => {
+  engine(on, THEME)
+  const ui = await $.ui.mount(row({ name: undefined, type: 'tiered-loop:loop-worker', description: 'Guard narrowed properties', label: 'Polling background task status', columns: 110 }))
+  const text = plain((await ui.find({ type: 'Text' }))?.text)
+  expect(text.startsWith('Guard narrowed properties  loop-worker ')).toBe(true)
+  expect(text).not.toContain('Polling')
+  expect([...text].length).toBe(110)
   await ui.unmount()
 })

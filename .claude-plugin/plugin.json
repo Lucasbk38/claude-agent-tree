@@ -1,8 +1,7 @@
 {
   "name": "agent-tree",
-  "version": "0.2.1",
-  "description": "Shows running subagents as a tree (parent → children) above the prompt",
-  "types": "./types/index.d.ts",
+  "version": "0.3.0",
+  "description": "Names each running subagent by its task in the agent list, with nested agents, model, effort, tokens and time",
   "author": {
     "name": "Lucasbk38"
   },

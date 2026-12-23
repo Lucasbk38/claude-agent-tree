@@ -15,8 +15,8 @@ const live = (a: TreeAgent) => a.status === 'running'
 test('folded descendants are drawn as a tree under the row, finished ones left out', async () => {
   const lines = descendantLines('outer', ALL, THEME, 80, live).map(plain)
   expect(lines.length).toBe(2)
-  expect(lines[0]?.startsWith('└ ◯ general-purpose    inner')).toBe(true)
-  expect(lines[1]?.startsWith('  └ ◯ general-purpose    deep')).toBe(true)
+  expect(lines[0]?.startsWith('└ ◯ inner  general-purpose')).toBe(true)
+  expect(lines[1]?.startsWith('  └ ◯ deep  general-purpose')).toBe(true)
   // the right blocks end at the row's edge: each line is as wide as the row
   for (const l of lines) expect([...l].length).toBe(80)
   expect(descendantLines('side', ALL, THEME, 80, live)).toEqual([])

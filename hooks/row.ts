@@ -20,7 +20,6 @@ export type RowInfo = {
 // for a theme file that lacks the entry
 const FALLBACK: Style = { color: 245, icon: ' ' }
 const CLOCK: Style = { color: 110, icon: '󰔟' }
-const NAME_WIDTH = 18
 const MODEL_WIDTH = 10
 const EFFORT_WIDTH = 7
 const TOKEN_WIDTH = 6
@@ -103,17 +102,25 @@ export const duration = (ms: number) => {
 
 const tokens = (n: number) => (n >= 1000 ? Math.floor(n / 100) / 10 + 'k' : String(n))
 
-// One row's body: name and description on the left, model, effort and tokens as a right-aligned block.
+// tiered-loop:loop-worker -> loop-worker
+const shortType = (t: string) => t.slice(t.lastIndexOf(':') + 1)
+
+// What the row is called: the agent's name, else the task it was given (its label is only its latest progress).
+const titleOf = (a: RowInfo) => a.name ?? (a.description || shortType(a.type))
+
+// One row's body: title and type on the left, model, effort and tokens as a right-aligned block.
 export const rowBody = (a: RowInfo, theme: Theme, columns: number): string => {
   const model = theme.models[familyOf(a.model ?? '')] ?? theme.models.other ?? FALLBACK
   const effort = String(a.effort ?? 'default')
   const style = theme.efforts[effort] ?? theme.efforts.default ?? FALLBACK
   const clock = theme.time ?? CLOCK
-  const descWidth = Math.max(columns - NAME_WIDTH - 1 - BLOCK_WIDTH, 0)
+  const left = Math.max(columns - BLOCK_WIDTH, 0)
+  const title = cut(titleOf(a), left)
+  const type = rpad('  ' + shortType(a.type), left - [...title].length)
 
   return (
-    BOLD + rpad(a.name ?? a.type, NAME_WIDTH) + RESET +
-    ' ' + sgr(250) + rpad(a.label || a.description, descWidth) + RESET +
+    BOLD + title + RESET +
+    sgr(244) + type + RESET +
     '  ' + sgr(model.color) + model.icon + ' ' + rpad(a.model ? shortModel(a.model) : '…', MODEL_WIDTH) + RESET +
     '  ' + sgr(style.color) + style.icon + ' ' + rpad(effort, EFFORT_WIDTH) + RESET +
     '  ' + sgr(244) + lpad(tokens(a.tokenCount), TOKEN_WIDTH) + RESET +
