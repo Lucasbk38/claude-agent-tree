@@ -73,7 +73,7 @@ export const viewedPath = (viewed: string | undefined, all: TreeAgent[]): Set<st
 
 // Lines for the descendants of `rootId` that the engine folds away, drawn under its row's body:
 // a 2-column connector a level and a bullet, then the same columns as a row, so the right blocks line up.
-export const descendantLines = (rootId: string, all: TreeAgent[], theme: Theme, width: number, isLive: (a: TreeAgent) => boolean): string[] => {
+export const descendantLines = (rootId: string, all: TreeAgent[], theme: Theme, width: number, isLive: (a: TreeAgent) => boolean, types = typeWidth(all)): string[] => {
   const kids = new Map<string, TreeAgent[]>()
   for (const a of all) {
     if (a.parentId && isLive(a)) kids.set(a.parentId, [...(kids.get(a.parentId) ?? []), a])
@@ -83,7 +83,7 @@ export const descendantLines = (rootId: string, all: TreeAgent[], theme: Theme, 
     const list = kids.get(id) ?? []
     list.forEach((k, i) => {
       const last = i === list.length - 1
-      out.push(sgr(240) + indent + (last ? '└ ' : '├ ') + RESET + '◯ ' + rowBody(k, theme, width - 2 * level - 2))
+      out.push(sgr(240) + indent + (last ? '└ ' : '├ ') + RESET + '◯ ' + rowBody(k, theme, width - 2 * level - 2, types))
       walk(k.id, indent + (last ? '  ' : sgr(240) + '│ ' + RESET), level + 1)
     })
   }
@@ -106,21 +106,28 @@ const tokens = (n: number) => (n >= 1000 ? Math.floor(n / 100) / 10 + 'k' : Stri
 const shortType = (t: string) => t.slice(t.lastIndexOf(':') + 1)
 
 // What the row is called: the agent's name, else the task it was given (its label is only its latest progress).
-const titleOf = (a: RowInfo) => a.name ?? (a.description || shortType(a.type))
+// With neither, its type alone names it.
+const titleOf = (a: RowInfo) => a.name ?? a.description
 
-// One row's body: title and type on the left, model, effort and tokens as a right-aligned block.
-export const rowBody = (a: RowInfo, theme: Theme, columns: number): string => {
+const MAX_TYPE_WIDTH = 16
+
+// Cells the type column takes, so that the names of all rows start at the same place.
+export const typeWidth = (all: { type: string }[]): number =>
+  Math.min(Math.max(0, ...all.map(a => [...shortType(a.type)].length)), MAX_TYPE_WIDTH)
+
+// One row's body: type then title on the left, model, effort and tokens as a right-aligned block.
+export const rowBody = (a: RowInfo, theme: Theme, columns: number, types = typeWidth([a])): string => {
   const model = theme.models[familyOf(a.model ?? '')] ?? theme.models.other ?? FALLBACK
   const effort = String(a.effort ?? 'default')
   const style = theme.efforts[effort] ?? theme.efforts.default ?? FALLBACK
   const clock = theme.time ?? CLOCK
   const left = Math.max(columns - BLOCK_WIDTH, 0)
-  const title = cut(titleOf(a), left)
-  const type = rpad('  ' + shortType(a.type), left - [...title].length)
+  const type = cut(rpad(shortType(a.type), types) + '  ', left)
+  const title = rpad(titleOf(a), left - [...type].length)
 
   return (
-    BOLD + title + RESET +
     sgr(244) + type + RESET +
+    BOLD + title + RESET +
     '  ' + sgr(model.color) + model.icon + ' ' + rpad(a.model ? shortModel(a.model) : '…', MODEL_WIDTH) + RESET +
     '  ' + sgr(style.color) + style.icon + ' ' + rpad(effort, EFFORT_WIDTH) + RESET +
     '  ' + sgr(244) + lpad(tokens(a.tokenCount), TOKEN_WIDTH) + RESET +

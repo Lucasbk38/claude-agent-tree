@@ -1,6 +1,6 @@
 import type { Register } from 'claude-code'
 
-import { depthOf, descendantLines, duration, rowBody, viewedPath } from './row'
+import { depthOf, descendantLines, duration, rowBody, typeWidth, viewedPath } from './row'
 import type { Theme, TreeAgent } from './row'
 
 // where the subagent status line reads parent links from
@@ -81,10 +81,11 @@ export const register: Register = on => {
     const now = await $.clock.now()
     const all: TreeAgent[] = (await $.agent.list()).filter(a => a.hasRow).map(a => ({ ...a, elapsedMs: elapsed(a, now) }))
     const width = (e.props.columns ?? 100) - 2 * depthOf(e.props.id, all)
+    const types = typeWidth([e.props, ...all.filter(a => LIVE.has(a.status))])
     const folded = viewedPath(viewed, all).has(e.props.id)
       ? []
-      : descendantLines(e.props.id, all, t, width, a => LIVE.has(a.status))
-    const body = [rowBody({ ...e.props, elapsedMs: elapsed(e.props, now) }, t, width), ...folded].join('\n')
+      : descendantLines(e.props.id, all, t, width, a => LIVE.has(a.status), types)
+    const body = [rowBody({ ...e.props, elapsedMs: elapsed(e.props, now) }, t, width, types), ...folded].join('\n')
 
     return next({ ...e, props: { ...e.props, body } })
   })
