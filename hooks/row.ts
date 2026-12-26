@@ -100,6 +100,9 @@ export const duration = (ms: number) => {
   return s < 60 ? s + 's' : s < 3600 ? Math.floor(s / 60) + 'm' + two(s % 60) + 's' : Math.floor(s / 3600) + 'h' + two(Math.floor(s / 60) % 60) + 'm'
 }
 
+// Past a minute the seconds move five by five: a row is then drawn again a fifth as often.
+export const shownMs = (ms: number) => (ms < 60_000 ? ms : ms - (ms % 5000))
+
 const tokens = (n: number) => (n >= 1000 ? Math.floor(n / 100) / 10 + 'k' : String(n))
 
 // tiered-loop:loop-worker -> loop-worker
